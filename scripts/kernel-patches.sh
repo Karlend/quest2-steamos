@@ -4,6 +4,20 @@
 # Shared by build-steamos.yml and the kexec kernel build, so both kernels carry the same changes.
 set -euo pipefail
 P="$1/patches"
+SUBLEVEL="$(awk '/^SUBLEVEL =/{print $3}' Makefile 2>/dev/null || true)"
+if [ "$SUBLEVEL" = "157" ]; then
+  # Stock Quest 2 fw 50837850062000150 kernel (4.19.157+): only the external
+  # build fixes are needed (this build produces the loader module against the
+  # stock kernel, not the SteamOS target kernel). The CI wlan step is given a
+  # trivial module so it only serves to run modpost and produce Module.symvers.
+  git apply "$P/oculus-kernel-fixes-4.19.157.patch"
+  echo "applied oculus-kernel-fixes-4.19.157.patch"
+  rm -rf drivers/staging/qcacld-3.0
+  mkdir -p drivers/staging/qcacld-3.0
+  printf 'obj-m := wlan.o\nwlan-y := wlan_stub.o\n' > drivers/staging/qcacld-3.0/Makefile
+  printf '#include <linux/module.h>\nstatic int __init w(void){return 0;}\nstatic void __exit x(void){}\nmodule_init(w);module_exit(x);MODULE_LICENSE("GPL");\n' > drivers/staging/qcacld-3.0/wlan_stub.c
+  exit 0
+fi
 # the fixes patch is per kernel generation: try the newer-commit patch, then the older-commit one
 if git apply --check "$P/oculus-kernel-fixes.patch" 2>/dev/null; then
   git apply "$P/oculus-kernel-fixes.patch"; echo "applied oculus-kernel-fixes.patch"
@@ -32,3 +46,11 @@ for p in q2-dmabuf-sync-file q2-audio-pinctrl-lpi-include q2-audio-no-pdr q2-bt-
   git apply --check "$P/$p.patch"
   git apply "$P/$p.patch"; echo "applied $p.patch"
 done
+
+# quest-kexec target-kernel patches (AOP/QMP adopt, /proc/qkx_bootdone watchdog
+# handoff, SPMI/SMB5 hand-off). Applied on top of the port's own patches.
+if [ -d "$P/qkx" ]; then
+  for q in "$P"/qkx/*.patch; do
+    git apply "$q"; echo "applied qkx $(basename "$q")"
+  done
+fi

@@ -56,6 +56,17 @@ if [ -f "$HERE/qscreen/qscreen.c" ]; then
   for f in "$HERE"/initramfs-extra/*; do sudo install -m 0755 "$f" "$ROOT/usr/bin/$(basename "$f")"; done
 fi
 
+if [ "$(awk '/^SUBLEVEL =/{print $3}' "$HERE/src/Makefile" 2>/dev/null)" = "157" ]; then
+  echo "== stock-loader mode: building quest-kexec modules + tools + busybox"
+  QKO="$HERE/qkx-out"
+  if [ ! -e "$QKO/.done" ]; then bash "$HERE/scripts/build-qkx-artifacts.sh" "$HERE/src" "$QKO"; fi
+  sudo mkdir -p "$ROOT/qkx"
+  sudo cp "$QKO"/*.ko "$QKO"/qkx_fsmap "$QKO"/qkx_rawcp "$QKO"/qkx_dm "$ROOT/qkx/" 2>/dev/null || true
+  [ -f "$QKO/busybox" ] && sudo cp "$QKO/busybox" "$ROOT/qkx/busybox"
+  sudo chmod 755 "$ROOT/qkx/"* 2>/dev/null || true
+  ls -la "$ROOT/qkx" || true
+fi
+
 echo "== installing /init and device nodes"
 sudo install -m 0755 "${INIT_FILE:-$HERE/initramfs/init}" "$ROOT/init"
 sudo mkdir -p "$ROOT/dev" "$ROOT/proc" "$ROOT/sys" "$ROOT/run" "$ROOT/tmp" "$ROOT/root"

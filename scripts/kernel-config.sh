@@ -4,6 +4,25 @@
 # Extra fragments (same format) are applied after the port's own, e.g. by the kexec kernel build.
 set -euo pipefail
 R="$1"; shift
+SUBLEVEL="$(awk '/^SUBLEVEL =/{print $3}' Makefile 2>/dev/null || true)"
+if [ "$SUBLEVEL" = "157" ]; then
+  # Stock Quest 2 kernel (fw 50837850062000150): build with the device's own
+  # config and reproduce its vermagic "4.19.157+" exactly (the loader module
+  # has to insmod into the running Quest OS kernel).
+  cp "$R/config/stock-hollywood.config" .config
+  ./scripts/config --file .config --disable LOCALVERSION_AUTO \
+    --set-str LOCALVERSION "" --set-str SYSTEM_TRUSTED_KEYS ""
+  : > .scmversion
+  make $MAKEVARS olddefconfig
+  base="$(make $MAKEVARS -s kernelrelease)"
+  echo "base kernelrelease: $base"
+  case "4.19.157+" in "$base"*) suffix="${base}"; suffix="4.19.157+"; suffix="${suffix#"$base"}" ;; *) suffix="+" ;; esac
+  ./scripts/config --file .config --set-str LOCALVERSION "$suffix"
+  make $MAKEVARS olddefconfig
+  echo "final kernelrelease: $(make $MAKEVARS -s kernelrelease)  (target: 4.19.157+)"
+  grep -E 'CONFIG_(LOCALVERSION=|MODVERSIONS|MODULE_SIG=)' .config || true
+  exit 0
+fi
 FRAGS="$R/config/ramonly.fragment $R/config/steamos.fragment $*"
 cp "$R/config/kernel.config" .config
 sed -i 's/^CONFIG_SYSTEM_TRUSTED_KEYS=.*/CONFIG_SYSTEM_TRUSTED_KEYS=""/' .config

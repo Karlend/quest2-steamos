@@ -12,9 +12,11 @@ if [ "$SUBLEVEL" = "157" ]; then
   # trivial module so it only serves to run modpost and produce Module.symvers.
   git apply "$P/oculus-kernel-fixes-4.19.157.patch"
   echo "applied oculus-kernel-fixes-4.19.157.patch"
-  rm -rf drivers/staging/qcacld-3.0
+  # Keep the directory (drivers/staging/Kconfig sources its Kconfig) but swap the
+  # build files for a trivial module so the CI wlan step only runs modpost.
   mkdir -p drivers/staging/qcacld-3.0
-  printf 'obj-m := wlan.o\nwlan-y := wlan_stub.o\n' > drivers/staging/qcacld-3.0/Makefile
+  rm -f drivers/staging/qcacld-3.0/Makefile
+  printf 'obj-m := wlan.o\nwlan-y := wlan_stub.o\n' > drivers/staging/qcacld-3.0/Kbuild
   printf '#include <linux/module.h>\nstatic int __init w(void){return 0;}\nstatic void __exit x(void){}\nmodule_init(w);module_exit(x);MODULE_LICENSE("GPL");\n' > drivers/staging/qcacld-3.0/wlan_stub.c
   exit 0
 fi

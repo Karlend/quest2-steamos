@@ -16,7 +16,8 @@ if [ "$SUBLEVEL" = "157" ]; then
   make $MAKEVARS olddefconfig
   base="$(make $MAKEVARS -s kernelrelease)"
   echo "base kernelrelease: $base"
-  case "4.19.157+" in "$base"*) suffix="${base}"; suffix="4.19.157+"; suffix="${suffix#"$base"}" ;; *) suffix="+" ;; esac
+  target="4.19.157+"
+  if [[ "$target" == "$base"* ]]; then suffix="${target#"$base"}"; else suffix="+"; fi
   ./scripts/config --file .config --set-str LOCALVERSION "$suffix"
   make $MAKEVARS olddefconfig
   echo "final kernelrelease: $(make $MAKEVARS -s kernelrelease)  (target: 4.19.157+)"

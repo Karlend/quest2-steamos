@@ -112,3 +112,26 @@ index 0b29a90ca..065f7e189 100644
  
  obj-$(CONFIG_QCOM_MDSS_PLL) += pll_util.o
  obj-$(CONFIG_QCOM_MDSS_PLL) += pll_drv.o
+diff --git a/drivers/staging/oculus/Kconfig b/drivers/staging/oculus/Kconfig
+index ca87ff98d..3031e886f 100644
+--- a/drivers/staging/oculus/Kconfig
++++ b/drivers/staging/oculus/Kconfig
+@@ -289,7 +289,6 @@ config VIRTUAL_SENSOR
+ 	  This driver implements a virtual sensor driver representing a particular
+ 	  component of a device that can be configured in the device tree.
+ 
+-source "drivers/staging/oculus/internal/Kconfig"
+ source "drivers/staging/oculus/mcu/Kconfig"
+ source "drivers/staging/oculus/usbvdm/Kconfig"
+ 
+diff --git a/drivers/staging/oculus/Makefile b/drivers/staging/oculus/Makefile
+index a80af9ab7..ff337b09b 100644
+--- a/drivers/staging/oculus/Makefile
++++ b/drivers/staging/oculus/Makefile
+@@ -43,6 +43,5 @@ obj-$(CONFIG_SPI_STP)			+= stp/
+ obj-$(CONFIG_ST_VD6281_ADAPTER)		+= vd6281/
+ obj-$(CONFIG_UVLO_TLV4021)		+= uvlo_tlv4021.o
+ obj-$(CONFIG_VIRTUAL_SENSOR)	+= virtual_sensor.o
+-obj-y					+= internal/
+ obj-y					+= mcu/
+ obj-y					+= usbvdm/

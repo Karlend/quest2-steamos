@@ -1,0 +1,109 @@
+From: qkx <qkx@localhost>
+Subject: [PATCH] qkx: Quest 2 old-firmware boot fixes (ION heap order, clk debug init)
+
+---
+ drivers/clk/clk.c                             | 22 +++++++++++++++++++---
+ drivers/staging/android/ion/msm/msm_ion_of.c | 52 ++++++++++++++++++++++++++---------
+ 2 files changed, 60 insertions(+), 14 deletions(-)
+--- a/drivers/clk/clk.c	2026-12-24 22:05:34
++++ b/drivers/clk/clk.c	2026-12-24 22:05:34
+@@ -3999,6 +3999,7 @@
+ {
+ 	struct clk_core *core;
+ 	struct dentry *d;
++	unsigned int qkx_count = 0;
+ 
+ 	rootdir = debugfs_create_dir("clk", NULL);
+ 
+@@ -4040,8 +4041,19 @@
+ 		return -ENOMEM;
+ 
+ 	mutex_lock(&clk_debug_lock);
+-	hlist_for_each_entry(core, &clk_debug_list, debug_node)
++	hlist_for_each_entry(core, &clk_debug_list, debug_node) {
++		/* qkx: diagnose list traversal on old-firmware DTBs; cap any
++		 * corrupted/cyclic debug list so late initcalls can finish.
++		 */
++		pr_err("qkxclkdbg: %u %s\n", qkx_count, core->name);
++		if (++qkx_count > 8192) {
++			pr_err("qkxclkdbg: capped at %u clocks; aborting debugfs population\n",
++			       qkx_count);
++			break;
++		}
+ 		clk_debug_create_one(core, rootdir);
++	}
++	pr_err("qkxclkdbg: done clocks=%u\n", qkx_count);
+ 
+ 	inited = 1;
+ 	mutex_unlock(&clk_debug_lock);
+--- a/drivers/staging/android/ion/msm/msm_ion_of.c	2026-12-24 22:05:34
++++ b/drivers/staging/android/ion/msm/msm_ion_of.c	2026-12-24 22:05:34
+@@ -271,7 +271,7 @@
+ 
+ 	for (i = 0; i < num_heaps; i++) {
+ 		heap = heaps[i];
+-		if (heap->id == heap_id)
++		if (heap && heap->id == heap_id)
+ 			return heap;
+ 	}
+ 
+@@ -317,26 +317,41 @@
+ 		goto out;
+ 	}
+ 
+-	/* create the heaps as specified in the board file */
+-	for (i = 0; i < num_heaps; i++) {
+-		struct ion_platform_heap *heap_data = &pdata->heaps[i];
++	/*
++	 * qkx: create the SYSTEM heap before any SYSTEM_SECURE heap, regardless
++	 * of the order the device tree lists them.  ion_system_secure_heap_create()
++	 * resolves the system heap through get_ion_heap(); older Quest 2 DTBs list
++	 * ion-heap@27 first and ion-heap@9 (SYSTEM_SECURE) second, while newer DTBs
++	 * put ion-heap@25 (SYSTEM) first.
++	 */
++	{
++		int pass;
+ 
+-		heaps[i] = ion_heap_create(heap_data);
+-		if (IS_ERR_OR_NULL(heaps[i])) {
+-			heaps[i] = 0;
+-			continue;
+-		} else {
+-			if (heap_data->size)
+-				pr_info("ION heap %s created at %pa with size %zx\n",
+-					heap_data->name,
+-					&heap_data->base,
+-					heap_data->size);
+-			else
+-				pr_info("ION heap %s created\n",
+-					heap_data->name);
+-		}
++		for (pass = 0; pass < 2; pass++) {
++			for (i = 0; i < num_heaps; i++) {
++				struct ion_platform_heap *heap_data = &pdata->heaps[i];
++				bool secure = heap_data->type == ION_HEAP_TYPE_SYSTEM_SECURE;
+ 
+-		ion_device_add_heap(new_dev, heaps[i]);
++				if (secure != (pass == 1))
++					continue;
++				heaps[i] = ion_heap_create(heap_data);
++				if (IS_ERR_OR_NULL(heaps[i])) {
++					heaps[i] = 0;
++					continue;
++				} else {
++					if (heap_data->size)
++						pr_info("ION heap %s created at %pa with size %zx\n",
++							heap_data->name,
++							&heap_data->base,
++							heap_data->size);
++					else
++						pr_info("ION heap %s created\n",
++							heap_data->name);
++				}
++
++				ion_device_add_heap(new_dev, heaps[i]);
++			}
++		}
+ 	}
+ 	if (pdata_needs_to_be_freed)
+ 		free_pdata(pdata);

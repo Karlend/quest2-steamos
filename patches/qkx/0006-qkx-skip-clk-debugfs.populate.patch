@@ -1,0 +1,25 @@
+From: qkx <qkx@localhost>
+Subject: [PATCH] qkx: skip clk debugfs population on old-firmware kexec boot
+
+---
+ drivers/clk/clk.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+--- a/drivers/clk/clk.c	2026-12-24 23:45:00
++++ b/drivers/clk/clk.c	2026-12-24 23:45:00
+@@ -3999,6 +3999,16 @@
+ {
+ 	struct clk_core *core;
+ 	struct dentry *d;
++
++	/*
++	 * qkx: creating the per-clock debugfs tree hangs early after kexec on
++	 * the old Quest 2 firmware DTB (observed inside clk_debug_create_one()
++	 * for an RPMh clock with no printed fault).  clk debugfs is diagnostic
++	 * only, so leave it unpopulated; clk_debug_register() keeps cores on
++	 * clk_debug_list and skips create_one while @inited stays false.
++	 */
++	pr_err("qkx: skipping clk debugfs population\n");
++	return 0;
+ 
+ 	rootdir = debugfs_create_dir("clk", NULL);
+ 

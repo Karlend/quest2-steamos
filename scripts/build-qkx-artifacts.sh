@@ -32,5 +32,15 @@ make -C "$QKX" out/busybox || echo "WARNING: busybox build failed"
 cp "$QKX"/module/*.ko "$OUT"/
 cp "$QKX"/tools/device/qkx_fsmap "$QKX"/tools/device/qkx_rawcp "$QKX"/tools/device/qkx_dm "$OUT"/
 [ -f "$QKX/out/busybox" ] && cp "$QKX/out/busybox" "$OUT/busybox"
+# ion_secmap: read-only snapshot of stock ION/SMMU pages still assigned to
+# secure VMs across kexec (touching them from the next kernel hangs the CPU).
+if [ -d "$HERE/qkx-extra" ]; then
+  echo "== building ion_secmap.ko (secure-VM page snapshot)"
+  IB="$OUT/ion_secmap-build"
+  rm -rf "$IB" && mkdir -p "$IB"
+  cp "$HERE/qkx-extra/ion_secmap.c" "$HERE/qkx-extra/smmu_secmap.h" "$HERE/qkx-extra/Makefile" "$IB/"
+  make -C "$KDIR" $MAKEVARS M="$IB" modules
+  cp "$IB/ion_secmap.ko" "$OUT"/
+fi
 touch "$OUT/.done"
 echo "qkx artifacts ready: $(ls "$OUT" | tr '\n' ' ')"

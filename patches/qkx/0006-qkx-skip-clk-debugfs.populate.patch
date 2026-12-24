@@ -4,12 +4,12 @@ Subject: [PATCH] qkx: skip clk debugfs population on old-firmware kexec boot
 ---
  drivers/clk/clk.c | 10 ++++++++++
  1 file changed, 10 insertions(+)
---- a/drivers/clk/clk.c	2026-12-24 23:45:00
-+++ b/drivers/clk/clk.c	2026-12-24 23:45:00
-@@ -3999,6 +3999,16 @@
- {
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -4000,6 +4000,16 @@
  	struct clk_core *core;
  	struct dentry *d;
+ 	unsigned int qkx_count = 0;
 +
 +	/*
 +	 * qkx: creating the per-clock debugfs tree hangs early after kexec on

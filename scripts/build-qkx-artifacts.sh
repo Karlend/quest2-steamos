@@ -16,6 +16,9 @@ if [ ! -d "$QKX/module" ]; then
     https://github.com/anoshmisiosdev/quest-kexec.git "$QKX" \
     || git clone -q --depth 1 https://github.com/anoshmisiosdev/quest-kexec.git "$QKX"
 fi
+if [ -f "$HERE/patches/qkx-loader-4.19.157.patch" ] && [ ! -f "$OUT/.loader-patched" ]; then
+  ( cd "$QKX" && git apply "$HERE/patches/qkx-loader-4.19.157.patch" ) && touch "$OUT/.loader-patched"
+fi
 MAKEVARS="ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- REAL_CC=clang"
 cd "$KDIR"
 make $MAKEVARS modules_prepare

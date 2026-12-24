@@ -1,0 +1,87 @@
+diff --git a/module/loader.c b/module/loader.c
+index 7cf6fa7..f4220c4 100644
+--- a/module/loader.c
++++ b/module/loader.c
+@@ -108,6 +108,17 @@ MODULE_PARM_DESC(suspend_syncboss, "Suspend the syncboss SPI device (Quest 2: sp
+ module_param(disconnect_qmp, bool, 0);
+ MODULE_PARM_DESC(disconnect_qmp, "Cleanly close Android AOP QMP channels and publish mcore LINK_DOWN before kexec");
+ module_param(warm_reset_hang, bool, 0);
++/* 4.19.157 firmware (build 50837850062000150): CONFIG_KPROBES is off and kallsyms
++ * lacks data symbols (CONFIG_KALLSYMS_ALL=n). The host passes the runtime
++ * addresses it resolved from /proc/kallsyms and from the firmware kernel image. */
++static unsigned long lookup_addr;
++static unsigned long events_check_addr;
++static unsigned long pm_abort_addr;
++static unsigned long boot_cpu_mode_addr;
++module_param(lookup_addr, ulong, 0);
++module_param(events_check_addr, ulong, 0);
++module_param(pm_abort_addr, ulong, 0);
++module_param(boot_cpu_mode_addr, ulong, 0);
+ MODULE_PARM_DESC(warm_reset_hang, "Set the PMIC PS_HOLD reset type to warm before the jump, so a watchdog-bite reset after a target hang preserves DDR (retained log / pstore console survive). Diagnostic only.");
+ MODULE_PARM_DESC(core_hang_control, "0: untouched; 1: report secure core-hang registers; 2: clear enable bit");
+ MODULE_PARM_DESC(secure_watchdog_control, "0: untouched; 1: report SCM availability; 2: try supported secure-watchdog disable signatures");
+@@ -224,12 +235,9 @@ static int qkx_wakeup_suppressor(void *unused)
+ 
+ static int qkx_resolve(void)
+ {
+-	struct kprobe kp = { .symbol_name = "kallsyms_lookup_name" };
+-	int ret = register_kprobe(&kp);
+-	if (ret)
+-		return ret;
+-	lookup = (void *)kp.addr;
+-	unregister_kprobe(&kp);
++	if (!lookup_addr)
++		return -EINVAL;
++	lookup = (void *)lookup_addr;
+ 	return 0;
+ }
+ 
+@@ -645,18 +653,20 @@ static int __maybe_unused qkx_execute(void)
+ 	void (*shutdown_cpus)(void) = (void *)lookup("machine_shutdown");
+ 	bool *kexec_progress = (void *)lookup("kexec_in_progress");
+ 	bool (*stuck)(void) = (void *)lookup("cpus_are_stuck_in_kernel");
+-	const u32 *mode = (void *)lookup("__boot_cpu_mode");
++	const u32 *mode = boot_cpu_mode_addr ? (void *)boot_cpu_mode_addr : NULL;
+ 	int (*freeze_users)(void) = (void *)lookup("freeze_processes");
+ 	void (*thaw_users)(void) = (void *)lookup("thaw_processes");
+ 	void (*sleep_lock)(void) = (void *)lookup("lock_system_sleep");
+ 	void (*sleep_unlock)(void) = (void *)lookup("unlock_system_sleep");
+-	bool *events_check_enabled = (void *)lookup("events_check_enabled");
++	bool *events_check_enabled = (void *)events_check_addr;
+ 	int (*gpu_suspend)(struct device *) = (void *)lookup("adreno_pm_suspend");
+ 	int (*gpu_resume)(struct device *) = (void *)lookup("adreno_pm_resume");
+ 	ssize_t (*watchdog_disable)(struct device *, struct device_attribute *,
+ 		const char *, size_t) = (void *)lookup("wdog_disable_set");
+-	struct bus_type *platform_bus = (void *)lookup("platform_bus_type");
+-	struct bus_type *spi_bus = (void *)lookup("spi_bus_type");
++	extern struct bus_type platform_bus_type;
++	extern struct bus_type spi_bus_type;
++	struct bus_type *platform_bus = &platform_bus_type;
++	struct bus_type *spi_bus = &spi_bus_type;
+ 	struct device *(*find_dev)(struct bus_type *, struct device *, const char *) =
+ 		(void *)lookup("bus_find_device_by_name");
+ 	int (*suspend_dwc3_gadget)(void *) =
+@@ -675,19 +685,19 @@ static int __maybe_unused qkx_execute(void)
+ 	unsigned int i;
+ 	int ret;
+ 	qkx_phase(1, "symbol lookups returned", true);
+-	if (!prepare || !migrate || !hotplug_enable || !shutdown_cpus ||
+-	    !stuck || !mode)
++	if (!prepare || !migrate || !hotplug_enable || !shutdown_cpus || !stuck)
+ 		return -ENOENT;
+ 	pr_emerg("quest_kexec: native shutdown symbols ready; kexec_in_progress=%s\n",
+ 		 kexec_progress ? "available" : "compiled out");
+-	qkx_pm_abort_suspend = (void *)lookup("pm_abort_suspend");
++	qkx_pm_abort_suspend = (void *)pm_abort_addr;
+ 	if (!freeze_users || !thaw_users || !sleep_lock || !sleep_unlock ||
+ 	    !events_check_enabled || !qkx_pm_abort_suspend || !gpu_suspend || !gpu_resume ||
+ 	    !watchdog_disable || !platform_bus || !find_dev ||
+ 	    !suspend_dwc3_gadget || (suspend_syncboss && !spi_bus))
+ 		return -ENOENT;
+ 	/* No EL2 recovery/HVC assumptions: this implementation supports EL1 boot. */
+-	if (read_sysreg(CurrentEL) != 4 || mode[0] != 0xe11 || mode[1] != 0xe11)
++	if (read_sysreg(CurrentEL) != 4 ||
++	    (mode && (mode[0] != 0xe11 || mode[1] != 0xe11)))
+ 		return -EOPNOTSUPP;
+ 	if (stuck())
+ 		return -EBUSY;

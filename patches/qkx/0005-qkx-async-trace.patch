@@ -1,0 +1,60 @@
+From: qkx <qkx@localhost>
+Subject: [PATCH] qkx: trace async work items and device/driver async attach
+
+---
+ kernel/async.c        | 4 ++++
+ drivers/base/dd.c     | 3 +++
+ drivers/base/bus.c    | 3 +++
+ 3 files changed, 10 insertions(+)
+--- a/kernel/async.c	2026-12-24 22:35:31
++++ b/kernel/async.c	2026-12-24 22:35:46
+@@ -118,6 +118,8 @@
+ 	ktime_t calltime, delta, rettime;
+ 
+ 	/* 1) run (and print duration) */
++	pr_err("qkxasync: start %pF cpu=%d\n", entry->func,
++	       raw_smp_processor_id());
+ 	if (initcall_debug && system_state < SYSTEM_RUNNING) {
+ 		pr_debug("calling  %lli_%pF @ %i\n",
+ 			(long long)entry->cookie,
+@@ -125,6 +127,8 @@
+ 		calltime = ktime_get();
+ 	}
+ 	entry->func(entry->data, entry->cookie);
++	pr_err("qkxasync: done %pF cpu=%d\n", entry->func,
++	       raw_smp_processor_id());
+ 	if (initcall_debug && system_state < SYSTEM_RUNNING) {
+ 		rettime = ktime_get();
+ 		delta = ktime_sub(rettime, calltime);
+--- a/drivers/base/dd.c	2026-12-24 22:35:31
++++ b/drivers/base/dd.c	2026-12-24 22:35:46
+@@ -853,6 +853,8 @@
+ 		.want_async	= true,
+ 	};
+ 
++	pr_err("qkxasync: attach dev=%s cpu=%d\n", dev_name(dev),
++	       raw_smp_processor_id());
+ 	device_lock(dev);
+ 
+ 	/*
+@@ -878,6 +880,7 @@
+ 	device_unlock(dev);
+ 
+ 	put_device(dev);
++	pr_err("qkxasync: attach done dev=%s\n", dev_name(dev));
+ }
+ 
+ static int __device_attach(struct device *dev, bool allow_async)
+--- a/drivers/base/bus.c	2026-12-24 22:35:31
++++ b/drivers/base/bus.c	2026-12-24 22:35:46
+@@ -628,7 +628,10 @@
+ 	struct device_driver *drv = _drv;
+ 	int ret;
+ 
++	pr_err("qkxasync: driver_attach drv=%s cpu=%d\n", drv->name,
++	       raw_smp_processor_id());
+ 	ret = driver_attach(drv);
++	pr_err("qkxasync: driver_attach done drv=%s ret=%d\n", drv->name, ret);
+ 
+ 	pr_debug("bus: '%s': driver %s async attach completed: %d\n",
+ 		 drv->bus->name, drv->name, ret);
